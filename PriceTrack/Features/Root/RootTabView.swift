@@ -71,7 +71,10 @@ struct RootTabView: View {
                 NavigationStack {
                     Group {
                         if let smartResult = scanner.smartResult {
-                            SmartReceiptReviewView(image: image, parsedItems: smartResult.items, storeGuess: smartResult.storeGuess)
+                            SmartReceiptReviewView(
+                                image: image, parsedItems: smartResult.items, storeGuess: smartResult.storeGuess,
+                                unsureItems: scanner.unsureItems, unpricedLines: scanner.unpricedLines
+                            )
                         } else {
                             ReceiptReviewView(image: image, lines: scanner.ocrLines ?? [], notice: scanner.notice)
                         }

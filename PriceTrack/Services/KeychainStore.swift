@@ -1,15 +1,20 @@
 import Foundation
 import Security
 
-/// Minimal Keychain wrapper for the Anthropic API key — stored securely on-device only,
-/// never in source code, UserDefaults, or iCloud.
+/// Minimal Keychain wrapper for the Smart Scan API keys (Anthropic, TypeSafe) — stored securely
+/// on-device only, never in source code, UserDefaults, or iCloud. Each key is its own Keychain
+/// item, told apart by account; callers that don't name one get the Anthropic key.
 ///
 /// Uses a shared `kSecAttrAccessGroup` (the same one declared in both targets' entitlements)
 /// so the Share Extension can read the same key the main app saved and run Smart Scan itself,
 /// instead of always falling back to on-device OCR.
 enum KeychainStore {
+    enum Key: String {
+        case anthropic = "anthropic-api-key"
+        case typeSafe = "typesafe-api-key"
+    }
+
     private static let service = "com.akshay.pricetrack.apikey"
-    private static let account = "anthropic-api-key"
     /// `$(AppIdentifierPrefix)` only gets substituted by Xcode inside `.entitlements` files at
     /// build time — it is NOT resolved in a Swift string literal, so the actual team ID has to
     /// be spelled out here to match. Confirmed directly from a signed build's own entitlements
@@ -21,11 +26,11 @@ enum KeychainStore {
     /// `codesign -d --entitlements -` on a fresh build rather than trusting the cert name.
     private static let accessGroup = "K5NNTQSVGX.com.akshay.pricetrack.shared"
 
-    private static var baseQuery: [String: Any] {
+    private static func baseQuery(_ key: Key) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: key.rawValue,
             kSecAttrAccessGroup as String: accessGroup
         ]
     }
@@ -35,18 +40,18 @@ enum KeychainStore {
     /// entitlement mismatch) versus actually succeeded, which is exactly how "Saved to this
     /// device's Keychain" could show even though nothing was actually persisted.
     @discardableResult
-    static func save(_ value: String) -> OSStatus {
+    static func save(_ value: String, for key: Key = .anthropic) -> OSStatus {
         let data = Data(value.utf8)
-        SecItemDelete(baseQuery as CFDictionary)
+        SecItemDelete(baseQuery(key) as CFDictionary)
 
-        var attributes = baseQuery
+        var attributes = baseQuery(key)
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(attributes as CFDictionary, nil)
     }
 
-    static func load() -> String? {
-        var query = baseQuery
+    static func load(_ key: Key = .anthropic) -> String? {
+        var query = baseQuery(key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
@@ -55,7 +60,7 @@ enum KeychainStore {
         return String(data: data, encoding: .utf8)
     }
 
-    static func delete() {
-        SecItemDelete(baseQuery as CFDictionary)
+    static func delete(_ key: Key = .anthropic) {
+        SecItemDelete(baseQuery(key) as CFDictionary)
     }
 }

@@ -23,6 +23,10 @@ final class IncomingReceiptCoordinator: ObservableObject {
 
     private(set) var image: UIImage?
     private(set) var smartResult: ClaudeReceiptParser.ParseResult?
+    /// Indexes into `smartResult.items` that TypeSafe wasn't sure of; shown unticked for review.
+    private(set) var unsureItems: Set<Int> = []
+    /// Product lines TypeSafe found no price for; listed on the review screen to log by hand.
+    private(set) var unpricedLines: [String] = []
     private(set) var ocrLines: [String]?
     /// Set when Smart Scan failed and the on-device reader was used instead; shown on the review screen.
     private(set) var notice: String?
@@ -70,8 +74,8 @@ final class IncomingReceiptCoordinator: ObservableObject {
     private func process(_ image: UIImage) async {
         defer { isProcessing = false }
         notice = nil
-        let hasSmartScan = !(KeychainStore.load() ?? "").isEmpty
-        if hasSmartScan {
+        switch SmartScanEngine.current {
+        case .claude:
             do {
                 smartResult = try await ClaudeReceiptParser.parse(image: image)
                 isPresentingReview = true
@@ -79,6 +83,23 @@ final class IncomingReceiptCoordinator: ObservableObject {
             } catch {
                 notice = "Smart Scan couldn't read this receipt (\(error.localizedDescription)). Falling back to on-device text recognition."
             }
+        case .typeSafe:
+            // TypeSafe judges whole printed rows from on-device OCR. Read once, and if it fails,
+            // hand the separate lines to the manual review as usual.
+            let text = await TextRecognizer.recognizeText(in: image)
+            do {
+                let result = try await TypeSafeReceiptLabeler.label(lines: text.rows, apiKey: KeychainStore.load(.typeSafe) ?? "")
+                smartResult = result.parseResult
+                unsureItems = Set(result.items.indices.filter { !result.items[$0].isConfident })
+                unpricedLines = result.unpricedLines
+            } catch {
+                notice = "Smart Scan couldn't read this receipt (\(error.localizedDescription)). Falling back to on-device text recognition."
+                ocrLines = text.lines
+            }
+            isPresentingReview = true
+            return
+        case nil:
+            break
         }
         ocrLines = await TextRecognizer.recognizeLines(in: image)
         isPresentingReview = true
@@ -90,6 +111,8 @@ final class IncomingReceiptCoordinator: ObservableObject {
         isPresentingReview = false
         image = nil
         smartResult = nil
+        unsureItems = []
+        unpricedLines = []
         ocrLines = nil
         notice = nil
     }

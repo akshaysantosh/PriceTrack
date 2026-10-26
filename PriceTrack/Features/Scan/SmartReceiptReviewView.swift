@@ -2,12 +2,15 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// Review screen for Claude-parsed receipt items: unlike ReceiptReviewView (raw OCR lines you
-/// tap one at a time and fill in by hand), items here already come paired with name/price/qty/unit
-/// — you just uncheck anything wrong and save the rest in one go.
+/// Review screen for Smart Scan items (from Claude or TypeSafe): unlike ReceiptReviewView (raw OCR
+/// lines you tap one at a time and fill in by hand), items here already come paired with
+/// name/price/qty/unit — you just uncheck anything wrong and save the rest in one go. Items the
+/// reader wasn't sure of start unticked and are marked "Check this one".
 struct SmartReceiptReviewView: View {
     let parsedItems: [ParsedReceiptItem]
     let receiptImageData: Data?
+    let unsureItems: Set<Int>
+    let unpricedLines: [String]
 
     @State private var store: Store
     @State private var date = Date()
@@ -16,11 +19,16 @@ struct SmartReceiptReviewView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    init(image: UIImage, parsedItems: [ParsedReceiptItem], storeGuess: Store?) {
+    init(
+        image: UIImage, parsedItems: [ParsedReceiptItem], storeGuess: Store?,
+        unsureItems: Set<Int> = [], unpricedLines: [String] = []
+    ) {
         self.parsedItems = parsedItems
         self.receiptImageData = image.compressedForReceipt()
+        self.unsureItems = unsureItems
+        self.unpricedLines = unpricedLines
         _store = State(initialValue: storeGuess ?? .woolworths)
-        _selections = State(initialValue: Set(parsedItems.indices))
+        _selections = State(initialValue: Set(parsedItems.indices).subtracting(unsureItems))
     }
 
     var body: some View {
@@ -48,8 +56,15 @@ struct SmartReceiptReviewView: View {
                         .padding(.top, 8)
                 }
 
+                if !unpricedLines.isEmpty {
+                    CalloutBanner(
+                        text: "No price found for: \(unpricedLines.joined(separator: ", ")). Log these by hand from the item's page.",
+                        style: .info
+                    )
+                }
+
                 if parsedItems.isEmpty {
-                    CalloutBanner(text: "Claude couldn't find any grocery items on that photo. Try a clearer photo, or use manual entry instead.", style: .warn)
+                    CalloutBanner(text: "Smart Scan couldn't find any grocery items on that photo. Try a clearer photo, or use manual entry instead.", style: .warn)
                 } else {
                     SectionLabel(text: "\(selections.count) of \(parsedItems.count) items selected")
 
@@ -62,7 +77,7 @@ struct SmartReceiptReviewView: View {
                                 Button {
                                     toggle(index)
                                 } label: {
-                                    itemRow(item, selected: selections.contains(index))
+                                    itemRow(item, selected: selections.contains(index), unsure: unsureItems.contains(index))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -94,7 +109,7 @@ struct SmartReceiptReviewView: View {
         }
     }
 
-    private func itemRow(_ item: ParsedReceiptItem, selected: Bool) -> some View {
+    private func itemRow(_ item: ParsedReceiptItem, selected: Bool, unsure: Bool) -> some View {
         HStack {
             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(selected ? Color.accentSuccess : Color.textMuted)
@@ -105,6 +120,11 @@ struct SmartReceiptReviewView: View {
                 Text(quantityLabel(item))
                     .font(AppFont.caption())
                     .foregroundStyle(Color.textSecondary)
+                if unsure {
+                    Text("Check this one")
+                        .font(AppFont.caption())
+                        .foregroundStyle(Color.calloutWarnText)
+                }
             }
             Spacer()
             Text(item.price.currencyString)
