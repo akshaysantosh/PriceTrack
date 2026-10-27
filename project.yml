@@ -83,6 +83,9 @@ targets:
       - path: PriceTrack/Services/CategoryClassifier.swift
       - path: PriceTrack/Services/PriceNormalizer.swift
       - path: PriceTrack/Services/KeychainStore.swift
+      - path: PriceTrack/Services/TypeSafeClient.swift
+      - path: PriceTrack/Services/TypeSafeItemMatcher.swift
+      - path: PriceTrack/Services/TypeSafeReceiptQuestions.swift
       - path: PriceTrack/Features/Scan/TextRecognizer.swift
       - path: PriceTrack/Features/Scan/SmartReceiptReviewView.swift
       - path: PriceTrack/Features/Scan/ReceiptReviewView.swift

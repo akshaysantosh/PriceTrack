@@ -36,14 +36,10 @@ enum TypeSafeReceiptLabeler {
 
     enum LabelError: LocalizedError {
         case noLines
-        case invalidResponse
-        case apiError(String)
 
         var errorDescription: String? {
             switch self {
             case .noLines: return "No text was found on this receipt."
-            case .invalidResponse: return "Couldn't understand TypeSafe's response."
-            case .apiError(let message): return message
             }
         }
     }
@@ -52,15 +48,14 @@ enum TypeSafeReceiptLabeler {
         let receipt = lines.enumerated().map { OCRLine(index: $0.offset, text: $0.element, idWidth: String(lines.count).count) }
         guard !receipt.isEmpty else { throw LabelError.noLines }
         let body = try requestBody(for: receipt)
-        return try label(lines: lines, responseData: try await send(body, apiKey: apiKey))
+        return try label(lines: lines, responseData: try await TypeSafeClient.send(body, apiKey: apiKey))
     }
 
     /// Re-runs the decisions on a saved response, so a logged request/response pair can be
     /// replayed without calling the API again.
     static func label(lines: [String], responseData: Data) throws -> Result {
         let receipt = lines.enumerated().map { OCRLine(index: $0.offset, text: $0.element, idWidth: String(lines.count).count) }
-        guard let response = try? JSONDecoder().decode(Response.self, from: responseData) else { throw LabelError.invalidResponse }
-        return try decide(receipt, response)
+        return try decide(receipt, try TypeSafeResponse.decode(responseData))
     }
 
     // MARK: - Candidates (code)
@@ -195,48 +190,6 @@ enum TypeSafeReceiptLabeler {
         )
     }
 
-    private struct Response: Decodable {
-        let model: String
-        let answers: [String: Answer]
-
-        struct Answer: Decodable {
-            let noul: Double?
-            let choice: String?
-        }
-
-        /// A missing answer is an error, never a quiet "no".
-        func noul(_ name: String) throws -> Double {
-            guard let value = answers[name]?.noul else { throw LabelError.invalidResponse }
-            return value
-        }
-
-        func choice(_ name: String) throws -> String {
-            guard let value = answers[name]?.choice else { throw LabelError.invalidResponse }
-            return value
-        }
-    }
-
-    private static func send(_ body: Data, apiKey: String) async throws -> Data {
-        var request = URLRequest(url: URL(string: "https://api.typesafe.ai/v1/systemone")!)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        #if DEBUG
-        print("TypeSafe request:", String(decoding: body, as: UTF8.self))
-        #endif
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else { throw LabelError.invalidResponse }
-        guard httpResponse.statusCode == 200 else {
-            // `detail` is `{"error_type", "message"}` on auth errors and a plain string on others.
-            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"]
-            let message = (detail as? [String: Any])?["message"] as? String ?? detail as? String
-            throw LabelError.apiError(message ?? "TypeSafe request failed (HTTP \(httpResponse.statusCode))")
-        }
-        return data
-    }
-
     // MARK: - Decisions (code)
 
     private enum Reading { case yes, unsure, no }
@@ -258,7 +211,7 @@ enum TypeSafeReceiptLabeler {
     /// | any      | no amount anywhere      | listed in `unpricedLines`, no item                         |
     ///
     /// Lines consumed as another item's detail or discount aren't read as products themselves.
-    private static func decide(_ receipt: [OCRLine], _ response: Response) throws -> Result {
+    private static func decide(_ receipt: [OCRLine], _ response: TypeSafeResponse) throws -> Result {
         var items: [LabeledItem] = []
         var unpriced: [String] = []
         var consumed = Set<Int>()
@@ -323,7 +276,7 @@ enum TypeSafeReceiptLabeler {
         return Result(items: items, storeGuess: storeGuess, unpricedLines: unpriced, model: response.model)
     }
 
-    private static func lineTotal(of line: OCRLine, _ response: Response) throws -> Decimal? {
+    private static func lineTotal(of line: OCRLine, _ response: TypeSafeResponse) throws -> Decimal? {
         switch line.amounts.count {
         case 0: return nil
         case 1: return line.amounts[0].value
@@ -333,7 +286,7 @@ enum TypeSafeReceiptLabeler {
         }
     }
 
-    private static func packSize(of line: OCRLine, _ response: Response) throws -> PackSize? {
+    private static func packSize(of line: OCRLine, _ response: TypeSafeResponse) throws -> PackSize? {
         switch line.packSizes.count {
         case 0: return nil
         case 1: return line.packSizes[0]

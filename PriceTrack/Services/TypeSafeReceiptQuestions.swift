@@ -83,6 +83,17 @@ enum TypeSafeReceiptQuestions {
         }
     }
 
+    // MARK: - Item matching (`TypeSafeItemMatcher`, one question per receipt item / tracked item pair)
+
+    /// Both names arrive with pack sizes removed; sizes are compared in code, not by Jev.
+    static func sameProduct(receiptItem: String, trackedItem: String) -> [String: Any] {
+        noul(
+            "Is the receipt item \"\(receiptItem)\" the same product as the tracked item \"\(trackedItem)\"?",
+            isTrue: "They are the same product, such as \"A2 MILK LT\" and \"A2 Milk\", or \"BANANAS CAVENDISH\" and \"Bananas\".",
+            isFalse: "They are different products or different varieties, such as \"LITE MILK\" and \"A2 Milk\", or \"OLIVE OIL SPRAY\" and \"Olive Oil\"."
+        )
+    }
+
     // MARK: - Request shapes
 
     private static func noul(_ instructions: String, isTrue: String, isFalse: String) -> [String: Any] {
