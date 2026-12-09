@@ -18,7 +18,7 @@ struct Chip: View {
     private var background: Color {
         switch style {
         case .neutral: return .chipBg
-        case .selected: return .accent
+        case .selected: return .accentFill
         case .outlined: return .clear
         case .alt: return .chipAltBg
         case .success: return .accentSuccess.opacity(0.14)
@@ -28,7 +28,7 @@ struct Chip: View {
     private var foreground: Color {
         switch style {
         case .neutral: return .chipText
-        case .selected: return .bgCard
+        case .selected: return .accentOn
         case .outlined: return .textSecondary
         case .alt: return .chipAltText
         case .success: return .accentSuccess
@@ -48,6 +48,6 @@ struct Chip: View {
         .padding(.horizontal, AppSpacing.m)
         .padding(.vertical, 5)
         .background(Capsule().fill(background))
-        .overlay(Capsule().stroke(style == .outlined ? Color.borderCard : .clear, lineWidth: 1))
+        .overlay(Capsule().stroke(style == .outlined ? Color.borderCard : (style == .selected ? Color.ink : .clear), lineWidth: style == .selected ? 1.5 : 1))
     }
 }
