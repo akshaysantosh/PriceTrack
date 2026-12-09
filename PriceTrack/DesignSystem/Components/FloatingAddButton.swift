@@ -9,10 +9,11 @@ struct FloatingAddButton: View {
         Button(action: action) {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.bgCard)
+                .foregroundStyle(Color.accentOn)
                 .frame(width: 58, height: 58)
-                .background(Circle().fill(Color.accent))
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                .background(Circle().fill(Color.hueMarigold))
+                .overlay(Circle().stroke(Color.ink, lineWidth: 1.5))
+                .shadow(color: Color.ink, radius: 0, x: 2, y: 2)
         }
         .accessibilityLabel("Add link")
     }
