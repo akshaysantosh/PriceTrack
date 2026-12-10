@@ -13,7 +13,8 @@ struct FloatingAddButton: View {
                 .frame(width: 58, height: 58)
                 .background(Circle().fill(Color.hueMarigold))
                 .overlay(Circle().stroke(Color.ink, lineWidth: 1.5))
-                .shadow(color: Color.ink, radius: 0, x: 2, y: 2)
+                // Hard shadow is its own shape behind the button, so it doesn't also shadow the icon.
+                .background(Circle().fill(Color.ink).offset(x: 2, y: 2))
         }
         .accessibilityLabel("Add link")
     }
